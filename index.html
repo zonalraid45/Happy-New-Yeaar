@@ -11,7 +11,7 @@
     min-height: 100vh; min-height: 100dvh; overflow: hidden;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 20px; color: #fff;
-    background: #07111f url("space.webp") center / cover no-repeat;
+    background: linear-gradient(180deg, #01020a, #07102b 45%, #1b1c45 75%, #5a3550 92%, #a8603f);
     font-family: Quicksand, sans-serif;
   }
   canvas { position: fixed; inset: 0; pointer-events: none; }
@@ -55,6 +55,7 @@
 </style>
 </head>
 <body>
+<canvas id="fx"></canvas>
 <canvas id="sky"></canvas>
 <button id="start">Tap to celebrate 🎆</button>
 
@@ -129,66 +130,136 @@ async function show() {
   $("replay").style.visibility = "visible";
 }
 
-/* Fireworks */
+/* Night sky and fireworks */
 const canvas = $("sky"), ctx = canvas.getContext("2d");
-let sparks = [], flashes = [];
+const fxCanvas = $("fx"), fx = fxCanvas.getContext("2d");
+const rand = (min, max) => min + Math.random() * (max - min);
+let rockets = [], sparks = [], flashes = [], stars = [];
+let city;
+
+// the city is painted once: a hazy far row and a dark near row
+function makeCity(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  for (const [colour, min, max, lit] of [["#1c1a3a", .1, .24, .18], ["#05050e", .04, .15, .25]]) {
+    for (let x = -10; x < w;) {
+      const bw = rand(30, 75), bh = rand(h * min, h * max), top = h - bh;
+      g.fillStyle = colour;
+      g.fillRect(x, top, bw, bh);
+      if (Math.random() < .3) g.fillRect(x + bw / 2, top - 18, 2, 18); // antenna
+      for (let wx = x + 6; wx < x + bw - 6; wx += 8)
+        for (let wy = top + 8; wy < h - 4; wy += 11)
+          if (Math.random() < lit) {
+            g.fillStyle = `rgba(255, ${rand(180, 235)}, 140, ${rand(.3, .9)})`;
+            g.fillRect(wx, wy, 3, 5);
+          }
+      x += bw + rand(0, 5);
+    }
+  }
+  return c;
+}
 
 function resize() {
-  canvas.width = innerWidth;
-  canvas.height = innerHeight;
+  const w = fxCanvas.width = canvas.width = innerWidth;
+  const h = fxCanvas.height = canvas.height = innerHeight;
+  stars = Array.from({ length: Math.floor(w * h / 1900) }, () => ({
+    x: rand(0, w), y: rand(0, h * .8), r: Math.random() ** 3 * 1.5 + .3, t: rand(0, 6)
+  }));
+  city = makeCity(w, h);
 }
 addEventListener("resize", resize);
 resize();
 
+// launch a rocket that explodes when it reaches its height
 function burst() {
-  const x = Math.random() * canvas.width;
-  const y = Math.random() * canvas.height * 0.65;
-  const hue = [35, 330, 265, 200, 160][Math.floor(Math.random() * 5)];
+  const h = canvas.height;
+  rockets.push({
+    x: rand(.1, .9) * canvas.width, y: h, target: rand(.08, .5) * h,
+    hue: [40, 350, 275, 205, 130][Math.floor(rand(0, 5))]
+  });
+}
+
+function explode({ x, y, hue }) {
   flashes.push({ x, y, hue, life: 1 });
-  for (let i = 0; i < 80; i++) {
-    const a = Math.random() * Math.PI * 2, s = Math.random() * 5 + 1;
-    sparks.push({ x, y, hue, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1 });
+  const power = Math.min(canvas.width, 800) / 130;
+  for (let i = 0; i < 170; i++) {
+    const a = rand(0, Math.PI * 2);
+    const sp = Math.sqrt(Math.random()) * power; // gives a round, full shell
+    sparks.push({ x, y, hue: hue + rand(-15, 15), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 1, fade: rand(.008, .018) });
   }
+}
+
+function line(x, y, dx, dy, colour, width) {
+  fx.strokeStyle = colour;
+  fx.lineWidth = width;
+  fx.beginPath();
+  fx.moveTo(x, y);
+  fx.lineTo(x - dx, y - dy);
+  fx.stroke();
 }
 
 function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.globalCompositeOperation = "lighter";
+  const w = canvas.width, h = canvas.height;
 
-  // light that each cracker throws on the sky
-  for (const f of flashes) {
-    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 350);
-    g.addColorStop(0, `hsla(${f.hue}, 100%, 70%, ${f.life * 0.45})`);
-    g.addColorStop(1, "transparent");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    f.life -= 0.04;
+  // fade old frames instead of clearing them, which leaves light trails
+  fx.globalCompositeOperation = "destination-out";
+  fx.fillStyle = "rgba(0, 0, 0, .18)";
+  fx.fillRect(0, 0, w, h);
+  fx.globalCompositeOperation = "lighter";
+
+  for (const r of rockets) {
+    r.y -= 9;
+    line(r.x, r.y, 0, -12, "#ffdca0", 2);
+    if (r.y <= r.target) explode(r);
   }
+  rockets = rockets.filter(r => r.y > r.target);
 
   for (const p of sparks) {
-    ctx.strokeStyle = `hsla(${p.hue}, 100%, 72%, ${p.life})`;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(p.x - p.vx * 3, p.y - p.vy * 3);
-    ctx.stroke();
     p.x += p.vx;
     p.y += p.vy;
-    p.vx *= 0.97;
-    p.vy = p.vy * 0.97 + 0.05;
-    p.life -= 0.013;
+    p.vx *= .965;
+    p.vy = p.vy * .965 + .045; // air drag and gravity
+    p.life -= p.fade;
+    const light = p.life > .8 ? 92 : 65; // white-hot at first
+    if (p.life > .35 || Math.random() < .5) // crackle as it dies
+      line(p.x, p.y, p.vx * 1.5, p.vy * 1.5, `hsla(${p.hue}, 100%, ${light}%, ${Math.max(p.life, 0)})`, 2);
   }
-
   sparks = sparks.filter(p => p.life > 0);
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  for (const st of stars) {
+    st.t += .02;
+    ctx.globalAlpha = .55 + .4 * Math.sin(st.t);
+    ctx.beginPath();
+    ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // each explosion lights up the sky
+  for (const f of flashes) {
+    const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 320);
+    g.addColorStop(0, `hsla(${f.hue}, 100%, 70%, ${Math.max(f.life, 0) * .35})`);
+    g.addColorStop(1, "transparent");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    f.life -= .03;
+  }
   flashes = flashes.filter(f => f.life > 0);
+
+  ctx.drawImage(city, 0, 0);
   requestAnimationFrame(draw);
 }
+
+draw(); // start the sky right away
 
 // Browsers only allow sound after a tap, so everything starts here
 $("start").onclick = () => {
   $("start").remove();
   $("crackers").play().catch(() => console.log("Check that crackers.mp3 is in the same folder"));
-  draw();
   setInterval(() => { if (!document.hidden) burst(); }, 900);
   show();
 };
