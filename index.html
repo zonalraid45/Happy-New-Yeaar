@@ -25,16 +25,20 @@
     font-weight: 700; font-size: clamp(4rem, 17vw, 10rem); line-height: 1.2;
   }
   .grad {
-    background: linear-gradient(180deg, #fff3d6 15%, #ffc27a 50%, #e58fc4 75%, #9fb4ff);
+    background: linear-gradient(90deg, #ffd166, #ff7eb6, #b794ff, #6ec6ff, #72f1c1, #ffd166);
+    background-size: 300% 100%;
     -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: colours 6s linear infinite;
   }
+  /* -150% moves exactly one full gradient, so the loop has no jump */
+  @keyframes colours { to { background-position: -150% 0; } }
   h1.grad, #year { filter: drop-shadow(0 0 14px rgba(255, 180, 140, .55)); }
   .reel { height: 1.2em; overflow: hidden; }
   .strip { transform: translateY(-1.2em); transition: transform 1.8s cubic-bezier(.6, 0, .2, 1.2); }
   .strip span { display: block; height: 1.2em; }
   .rolled .strip { transform: translateY(0); }
   #wish {
-    margin: 3.5em auto 0; max-width: 640px; min-height: 5em;
+    margin: 2.5em auto 0; max-width: 640px; min-height: 8em;
     font-size: clamp(1.1rem, 4vw, 1.7rem); font-weight: 700; line-height: 1.6;
     text-shadow: 0 0 6px #000, 0 0 18px #000;
     transition: opacity 2.5s, filter 2.5s;
@@ -183,7 +187,7 @@ function draw() {
 // Browsers only allow sound after a tap, so everything starts here
 $("start").onclick = () => {
   $("start").remove();
-  $("crackers").play().catch(() => console.log("Check that crackers.mp4 is in the same folder"));
+  $("crackers").play().catch(() => console.log("Check that crackers.mp3 is in the same folder"));
   draw();
   setInterval(() => { if (!document.hidden) burst(); }, 900);
   show();
